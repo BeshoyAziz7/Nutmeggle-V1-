@@ -1,0 +1,63 @@
+name: Import fixtures and results
+
+on:
+  schedule:
+    - cron: '3,23,43 * * * *'
+  workflow_dispatch:
+    inputs:
+      competition:
+        description: 'football-data.org competition code'
+        required: false
+        default: 'PL'
+        type: string
+      season:
+        description: 'Season start year (leave blank for the current season)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: import-fixtures
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Import fixtures, statuses and scores
+        shell: bash
+        env:
+          COMPETITION: ${{ github.event.inputs.competition || 'PL' }}
+          SEASON: ${{ github.event.inputs.season }}
+          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          args=(--competition "$COMPETITION")
+          if [ -n "$SEASON" ]; then
+            args+=(--season "$SEASON")
+          fi
+          npm run import-fixtures -- "${args[@]}"
+
+      - name: Send gameweek notifications
+        if: ${{ github.event_name == 'schedule' || (github.event.inputs.competition == 'PL' && github.event.inputs.season == '') }}
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run notify

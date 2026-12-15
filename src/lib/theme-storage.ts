@@ -1,0 +1,4 @@
+import 'expo-sqlite/localStorage/install';
+
+export const themeStorage: Pick<Storage, 'getItem' | 'setItem'> | undefined =
+  typeof localStorage === 'undefined' ? undefined : localStorage;

@@ -1,0 +1,2 @@
+export const themeStorage: Pick<Storage, 'getItem' | 'setItem'> | undefined =
+  typeof globalThis.localStorage === 'undefined' ? undefined : globalThis.localStorage;
