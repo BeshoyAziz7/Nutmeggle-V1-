@@ -14,15 +14,19 @@ const TOKEN_KEY_PREFIX = 'nutmeggle.notifications.token';
 
 const ASKED_KEY_PREFIX = 'nutmeggle.notifications.asked';
 
-const REGISTER_WAIT_MS = 3_000;
+const REGISTER_WAIT_MS = 10_000;
 
 const TOKEN_TIMEOUT_MS = 10_000;
 
 const SAVE_TIMEOUT_MS = 15_000;
 
+const CLEAR_TIMEOUT_MS = 5_000;
+
 const SLOW_STEP_MS = 1_500;
 
 let registered: { userId: string; token: string } | null = null;
+
+let enableAttempt = 0;
 
 let cachedToken: string | null = null;
 
@@ -157,6 +161,18 @@ function readStoredToken(userId: string): string | null {
   return authStorage?.getItem(tokenKey(userId)) ?? null;
 }
 
+function knownToken(userId: string): string | null {
+  if (registered?.userId === userId) {
+    return registered.token;
+  }
+
+  return readStoredToken(userId);
+}
+
+function attemptActive(userId: string, attempt: number | null): boolean {
+  return readEnabled(userId) && (attempt === null || attempt === enableAttempt);
+}
+
 export function wasAsked(userId: string | null): boolean {
   return userId !== null && authStorage?.getItem(`${ASKED_KEY_PREFIX}.${userId}`) === 'true';
 }
@@ -245,8 +261,29 @@ async function isStillSignedIn(userId: string): Promise<boolean> {
   }
 }
 
-async function storeToken(userId: string, token: string): Promise<boolean> {
+async function unregisterToken(token: string, timeoutMs: number): Promise<boolean> {
+  try {
+    const { error } = await withTimeout(
+      supabase.rpc('unregister_push_token', { p_token: token }),
+      timeoutMs,
+      'token removal'
+    );
+    return !error;
+  } catch (error) {
+    report('token removal', error);
+    return false;
+  }
+}
+
+async function storeToken(
+  userId: string,
+  token: string,
+  attempt: number | null
+): Promise<boolean> {
   if (!(await isStillSignedIn(userId))) {
+    return false;
+  }
+  if (!attemptActive(userId, attempt)) {
     return false;
   }
 
@@ -266,6 +303,12 @@ async function storeToken(userId: string, token: string): Promise<boolean> {
     }
   } catch (error) {
     report('token save', error);
+    return false;
+  }
+
+  if (!attemptActive(userId, attempt)) {
+    // The enable request timed out or a newer one took over. Undo the late save.
+    await unregisterToken(token, CLEAR_TIMEOUT_MS);
     return false;
   }
 
@@ -364,15 +407,25 @@ export async function enableNotifications(userId: string | null): Promise<Enable
     return { ok: false, reason: 'failed' };
   }
 
+  const attempt = (enableAttempt += 1);
   writeEnabled(userId, true);
 
-  const registration = registerDevice(userId);
+  const registration = registerDevice(userId, attempt);
   registration.catch(() => undefined);
 
   const result = await settledWithin(registration, REGISTER_WAIT_MS);
 
-  if (result && !result.ok) {
-    writeEnabled(userId, false);
+  if (result === null) {
+    if (enableAttempt === attempt) {
+      writeEnabled(userId, false);
+    }
+    return { ok: false, reason: 'failed' };
+  }
+
+  if (!result.ok) {
+    if (enableAttempt === attempt) {
+      writeEnabled(userId, false);
+    }
     return result;
   }
 
@@ -380,7 +433,10 @@ export async function enableNotifications(userId: string | null): Promise<Enable
   return { ok: true };
 }
 
-async function registerDevice(userId: string): Promise<EnableResult> {
+async function registerDevice(
+  userId: string,
+  attempt: number | null = null
+): Promise<EnableResult> {
   let token: string;
   try {
     token = await requestExpoToken();
@@ -392,16 +448,20 @@ async function registerDevice(userId: string): Promise<EnableResult> {
     };
   }
 
+  if (!attemptActive(userId, attempt)) {
+    return { ok: false, reason: 'failed' };
+  }
+
   if (registered?.userId === userId && registered.token === token) {
     return { ok: true };
   }
 
   return runExclusive(async () => {
-    if (!readEnabled(userId)) {
+    if (!attemptActive(userId, attempt)) {
       return { ok: false, reason: 'failed' } as const;
     }
 
-    const saved = await storeToken(userId, token);
+    const saved = await storeToken(userId, token, attempt);
     return saved ? ({ ok: true } as const) : ({ ok: false, reason: 'save-failed' } as const);
   });
 }
@@ -418,20 +478,8 @@ export function disableNotifications(userId: string | null): Promise<boolean> {
 
   return runExclusive(async () => {
     const token = await tokenToRemove(userId);
-    if (token) {
-      try {
-        const { error } = await withTimeout(
-          supabase.rpc('unregister_push_token', { p_token: token }),
-          SAVE_TIMEOUT_MS,
-          'token removal'
-        );
-        if (error) {
-          return false;
-        }
-      } catch (error) {
-        report('token removal', error);
-        return false;
-      }
+    if (token && !(await unregisterToken(token, SAVE_TIMEOUT_MS))) {
+      return false;
     }
 
     writeEnabled(userId, false);
@@ -476,21 +524,17 @@ export async function clearPushRegistration(userId: string | null): Promise<void
     return;
   }
 
+  // Stop new registrations first, so a late save sees the user as signed out.
+  writeEnabled(userId, false);
+
   await runExclusive(async () => {
     if (isNative) {
-      const token = await tokenToRemove(userId);
+      const token = knownToken(userId);
       if (token) {
-        try {
-          await withTimeout(
-            supabase.rpc('unregister_push_token', { p_token: token }),
-            SAVE_TIMEOUT_MS,
-            'token removal'
-          );
-        } catch {}
+        await unregisterToken(token, CLEAR_TIMEOUT_MS);
       }
     }
 
-    writeEnabled(userId, false);
     writeStoredToken(userId, null);
     if (!registered || registered.userId === userId) {
       registered = null;

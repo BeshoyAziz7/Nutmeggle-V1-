@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 
-import { authStorage } from '@/lib/auth-storage';
+import { authSessionStorage } from '@/lib/session-storage';
 import type { Database } from '@/types/database';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -18,7 +18,7 @@ if (!supabaseUrl || !supabasePublishableKey) {
 function createSupabaseClient(): SupabaseClient<Database> {
   return createClient<Database>(supabaseUrl!, supabasePublishableKey!, {
     auth: {
-      storage: authStorage,
+      storage: authSessionStorage,
       autoRefreshToken: true,
       persistSession: true,
       flowType: 'pkce',

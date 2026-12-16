@@ -72,7 +72,7 @@ type RowKey =
 
 const FOCUS_RELOAD_DELAY_MS = 400;
 
-const SIGN_OUT_CLEANUP_WAIT_MS = 1_500;
+const SIGN_OUT_CLEANUP_WAIT_MS = 6_000;
 
 function waitAtMost(promise: Promise<unknown>, ms: number): Promise<void> {
   return new Promise<void>((resolve) => {

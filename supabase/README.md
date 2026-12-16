@@ -33,21 +33,23 @@ Run them in this order. The file names sort the same way.
 | 20 | `20261211000000_notifications.sql` | Push tokens, send log, rank snapshots and token RPCs |
 | 21 | `20261212000000_fixture_pick_split.sql` | `fixture_pick_split()`: community pick counts for one match |
 | 22 | `20261213000000_delete_account.sql` | `delete_own_account()`: delete your own account |
+| 23 | `20261214000000_fixture_pick_split_after_kickoff.sql` | Final split RPC: withhold all counts until kickoff |
 
 ## Rules
 
-- **Run all of them, in order.** Do not run one old file on its own. Five
+- **Run all of them, in order.** Do not run one old file on its own. Six
   functions are defined more than once — `join_league`, `create_league`,
-  `current_gameweek`, `enforce_prediction_kickoff` and `score_fixtures` — and an
-  older file would put the weaker version back. Later files replace parts of
-  earlier ones: 12 replaces the gameweek gate and policies from 9, 15 replaces
-  its trigger, and 17 replaces the scorer from 11.
+  `current_gameweek`, `enforce_prediction_kickoff`, `score_fixtures` and
+  `fixture_pick_split` — and an older file would put the weaker version back.
+  Later files replace parts of earlier ones: 12 replaces the gameweek gate and
+  policies from 9, 15 replaces its trigger, 17 replaces the scorer from 11, and
+  23 replaces the split RPC from 21.
 - Every file is safe to re-run **as the full set, in order**. Never re-run an
   older file after a newer one: re-running 9 after 12, 11 after 17, or 12 after
   15 puts the weaker version back.
 - Files 8 and 11 rescore existing picks once. That is intended: it repairs
   picks that were scored before a result was final.
-- File 22 is the newest. Do not guess which files your project has: run `verify-security.sql` and apply every file it reports as `MISSING`.
+- File 23 is the newest. Do not guess which files your project has: run `verify-security.sql` and apply every file it reports as `MISSING`.
 
 ## Check it worked
 

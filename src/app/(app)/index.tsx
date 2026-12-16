@@ -75,6 +75,8 @@ export default function MatchesScreen() {
   const hasData = useRef(false);
   const lastPayload = useRef<string | null>(null);
   const requestId = useRef(0);
+  const gameweekRef = useRef<number | null>(null);
+  const followCurrentRef = useRef(true);
 
   const [fixtures, setFixtures] = useState<Fixture[]>([]);
   const [gameweek, setGameweek] = useState<number | null>(null);
@@ -106,13 +108,23 @@ export default function MatchesScreen() {
       const syncedNow = serverNow();
       hasData.current = true;
       lastLoadedAt.current = Date.now();
+      setNow(syncedNow);
       const fingerprint = JSON.stringify(next);
       if (mode !== 'silent' || fingerprint !== lastPayload.current) {
         lastPayload.current = fingerprint;
-        setNow(syncedNow);
         setFixtures(next);
       }
-      setGameweek((current) => current ?? currentGameweek(next, syncedNow));
+      const nextCurrent = currentGameweek(next, syncedNow);
+      const previousWeek = gameweekRef.current;
+      const targetWeek =
+        followCurrentRef.current || previousWeek === null ? nextCurrent : previousWeek;
+      if (targetWeek !== previousWeek) {
+        gameweekRef.current = targetWeek;
+        setGameweek(targetWeek);
+        if (previousWeek !== null) {
+          setExpandedId(null);
+        }
+      }
       setError(null);
     } catch (loadError) {
       if (id !== requestId.current) {
@@ -297,7 +309,10 @@ export default function MatchesScreen() {
   );
 
   const handleChangeGameweek = (next: number) => {
-    setGameweek(Math.min(maxGameweek, Math.max(minGameweek, next)));
+    const clamped = Math.min(maxGameweek, Math.max(minGameweek, next));
+    followCurrentRef.current = clamped === currentGw;
+    gameweekRef.current = clamped;
+    setGameweek(clamped);
     setExpandedId(null);
   };
 

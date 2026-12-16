@@ -162,6 +162,7 @@ Prediction games get heated. The rules should not be negotiable.
 | **Hardened league codes** | Codes use 6 characters from a 32-symbol alphabet without `0`, `O`, `1` or `I`, generated from random bytes. Unknown and malformed codes fail the same way, and 10 failed attempts within 10 minutes hit a per-player limit. |
 | **Sealed community split** | All four values stay zero while the fixture is scheduled and before kickoff. Once it kicks off or leaves `scheduled` (for example, postponed or cancelled), the total is released, and the three buckets need at least 5 picks. The RPC returns counts only: no usernames, user ids or exact scorelines. |
 | **Private push pipeline** | Push tokens, send logs and rank snapshots have RLS enabled and no app grants. The app can only register or unregister its own device token. |
+| **Encrypted sessions** | On phones, Supabase session tokens live in `expo-secure-store` (Android Keystore, iOS Keychain), split into small chunks. A session saved by an older build moves into secure storage on first read. The web build uses browser storage. |
 | **Clean exits** | `delete_own_account()` hands each owned league to its longest-standing member, deletes leagues where the player is alone, then removes the account and cascades its data. |
 | **Proof in the repo** | `supabase/verify-security.sql` checks 9 tables, 25 functions, score and points constraints, and sensitive column grants. Ten `verify-*` scripts exercise real behaviour and clean up after themselves. |
 
@@ -383,7 +384,7 @@ The `base` profile in `eas.json` embeds the two public Supabase values (`EXPO_PU
 
 4. Close and reopen the app twice. The first launch downloads the update; the second runs it.
 
-`runtimeVersion` follows the app version, so an update reaches only builds with the same version in `app.json`. A new package, native config change or icon still needs a new build. Updates also need `expo-updates` inside the installed build, so install one APK built after that change once.
+`runtimeVersion` follows the app version, so an update reaches only builds with the same version in `app.json`. If a release adds or changes a native module (for example `expo-secure-store`), run `npm run bump` before you publish updates, then make a new build. The update then stays off older builds that lack the module. A new package, native config change or icon still needs a new build. Updates also need `expo-updates` inside the installed build, so install one APK built after that change once.
 
 **Versioning.** `npm run bump` raises the patch version in `app.json`, `package.json` and `package-lock.json` together. `npm run bump -- 1.1.0` sets an exact version, and `npm run bump -- --check` reports a mismatch. `versionCode` is separate: `cli.appVersionSource` is `remote`, so EAS manages it and raises it on every `preview` and `production` build. Do not edit it in `app.json`.
 
