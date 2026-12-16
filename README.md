@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://drive.google.com/file/d/1Q2u9YMoyLZQiQv1EveQBfh2hPC25i34F/view?usp=drivesdk">
+  <a href="https://drive.google.com/file/d/12RjjdHBhR0tOIiV7GNkCfzOkIDZNLsuu/view?usp=sharing">
     <img src="https://img.shields.io/badge/Download-Android%20APK%20%C2%B7%20Try%20the%20app-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download the Nutmeggle Android APK and try the app" />
   </a>
 </p>
